@@ -17,22 +17,24 @@ export function fetchImpl(url, { onNext, onComplete, onError, ...fetchOptions })
                     boundary,
                 });
                 return reader.read().then(function sendNext({ value, done }) {
-                    if (!done) {
-                        let plaintext;
-                        try {
-                            plaintext = textDecoder.decode(value);
-                            // Read the header to get the Content-Length
+                    let plaintext;
+                    try {
+                        // A UTF-8 character can span reads. Flush the decoder on the final read.
+                        plaintext = textDecoder.decode(value, { stream: !done });
+                        if (plaintext) {
                             patchResolver.handleChunk(plaintext);
-                        } catch (err) {
-                            const parseError = err;
-                            parseError.response = response;
-                            parseError.statusCode = response.status;
-                            parseError.bodyText = plaintext;
-                            onError(parseError);
                         }
-                        reader.read().then(sendNext);
-                    } else {
+                    } catch (err) {
+                        const parseError = err;
+                        parseError.response = response;
+                        parseError.statusCode = response.status;
+                        parseError.bodyText = plaintext;
+                        onError(parseError);
+                    }
+                    if (done) {
                         onComplete();
+                    } else {
+                        reader.read().then(sendNext);
                     }
                 });
             } else {
